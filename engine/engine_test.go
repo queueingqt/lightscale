@@ -472,6 +472,26 @@ func TestStopIsIdempotentAndDoubleStartRejected(t *testing.T) {
 	}
 }
 
+func TestLibraryLogStateStaysInTheScratchDirectory(t *testing.T) {
+	url, _ := startControl(t, func(c *testcontrol.Server) { c.RequireAuthKey = "k" })
+	e, rec, cfg := newNode(t, url, "logs", "k", newMemStore())
+	if err := e.Start(cfg); err != nil {
+		t.Fatal(err)
+	}
+	logs := os.Getenv("TS_LOGS_DIR")
+	if !strings.HasPrefix(logs, cfg.Dir+string(filepath.Separator)) {
+		t.Fatalf("log state directory %q is not inside the scratch directory %q", logs, cfg.Dir)
+	}
+	if fi, err := os.Stat(logs); err != nil || !fi.IsDir() {
+		t.Fatalf("log state directory is not usable: %v", err)
+	}
+	rec.waitState(t, StateConnected, 60*time.Second)
+	e.Stop()
+	if _, err := os.Stat(logs); !os.IsNotExist(err) {
+		t.Fatalf("log state survived Stop: %v", err)
+	}
+}
+
 func TestAuthKeyIsNeverPersisted(t *testing.T) {
 	const key = "unit-test-auth-key-0123456789"
 	url, _ := startControl(t, func(c *testcontrol.Server) { c.RequireAuthKey = key })

@@ -130,7 +130,9 @@ class TailnetController(
         }
     }
 
-    private val engine: Engine by lazy { Engine(EngineSecretStore(nodeVault), listener) }
+    private val engine: Engine by lazy {
+        Engine(EngineSecretStore(nodeVault), listener).also { it.setNetworkSource(AndroidNetworkSource()) }
+    }
 
     private fun hasNode() = !nodeVault.isEmpty()
     private fun idlePhase() = if (hasNode()) Phase.Stopped else Phase.SignedOut

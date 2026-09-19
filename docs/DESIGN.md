@@ -45,8 +45,9 @@ Lifecycle rules the controller enforces:
 - A failed or cancelled **first** sign-in wipes any node state it created, so a mistyped
   key leaves nothing behind. A wrong key is only reported after the engine has started,
   by which point the library has already written a machine key; the controller stops the
-  engine and erases that state when the rejection arrives. This path compiles but has not
-  been exercised: it needs the native engine, which the JVM unit tests cannot load.
+  engine and erases that state when the rejection arrives. Checked on a device with a
+  deliberately wrong key: the control service rejected it, the app returned to the sign-in
+  choices with the reason shown, and the vault and scratch directory were empty afterwards.
 - A device that has signed in before reconnects whenever the tool opens, from its
   stored state, with no new sign-in.
 - **Sign out** removes the device from the network, erases the vault and the settings,
@@ -76,7 +77,10 @@ and that buffer can hold the sign-in address and peer names while a login is in
 progress. The log buffers are deleted as soon as the login completes, and the whole
 directory is wiped whenever the engine starts or stops. If the process is killed
 mid-login, the leftovers remain until the next start wipes them. The library's log
-identity file stays in the directory while the engine runs.
+identity file stays in the directory while the engine runs. On a device, mid-login, the
+scratch directory held that identity file (209 bytes) and a small log buffer (182 bytes),
+and the sign-in address, which was on screen, was in none of the app's files. That is one
+observation on one run, not a guarantee.
 
 **Not protected.** Process memory (a JVM string cannot be zeroed, so an auth key lives
 until it is collected); the screen while a key or address is showing; and forwards,
@@ -96,6 +100,24 @@ service is the one behind audio playback, so a tool cannot keep itself alive in 
 background any other way, and Android may pause or end the process. The tool reconnects
 from stored state whenever it opens, without a new sign-in.
 
+## Running on Android
+
+The node library expects two things from its host that an Android app cannot supply by
+default. The engine supplies both. Without them it fails on the device, and one of the
+failures takes the whole process down.
+
+- **A list of network interfaces.** Android no longer lets an app enumerate interfaces
+  through the routing socket that Go's standard library uses, so the library's start-up
+  failed on the phone with `route ip+net: netlinkrib: permission denied`. The library has a
+  hook for exactly this: the host answers instead. The tool reads Java's `NetworkInterface`,
+  which still works, and passes the list, with the interface most likely to carry the default
+  route, through `Engine.SetNetworkSource`.
+- **A directory for the library's own log state.** With no home, cache or working directory
+  it can name, the library panics ("no safe place found to store log state") and aborts the
+  process. The engine points it at the scratch directory through `TS_LOGS_DIR`, so that state
+  is wiped with everything else. The engine also sends Go's standard logger nowhere, because
+  on Android it reaches the system log.
+
 ## What is tested
 
 Automated, and passing:
@@ -105,12 +127,20 @@ Automated, and passing:
   persistence only through the store, with no plaintext state file on disk; scratch
   directory wiped on stop; auth-key registration with no sign-in prompt shown; a wrong
   key reported as an explicit error; bytes carried through a forward between two nodes;
-  reachability and peer listing; the auth key absent from stored state; input
-  validation. All under the race detector.
+  reachability and peer listing; the auth key absent from stored state; the interface
+  list a host supplies reaching the network monitor; the library's log state confined to
+  the scratch directory; input validation. All under the race detector.
 - **Tool**: vault encryption, tamper and swap detection, no plaintext on disk, settings
   persistence, and input validation.
 
-**Not yet verified:** behaviour on a device, screen rendering, the camera scan path,
-and behaviour against the real control service. The engine and the tool both build
-against the Light SDK and pass its policy checks, which is a compile-time result, not a
-run-time one.
+**Verified on a Light Phone III** (debug build installed with adb): the tool launches and
+renders in the Light theme; the engine loads and starts inside the tool's process; it reaches
+the real control service and gets a sign-in address, drawn as a QR code; masked key entry
+works on the Light keyboard; cancelling a first sign-in and submitting a wrong key both leave
+nothing on the phone; and in the one run checked, the sign-in address was on screen but in
+none of the app's files.
+
+**Not yet verified:** a completed sign-in and connection, the devices list, forwards, the
+connection test, sign out, the camera scan, and how long the node survives in the
+background. The tool also passes the Light SDK's policy checks, which is a compile-time
+result.

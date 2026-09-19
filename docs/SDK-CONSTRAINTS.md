@@ -49,5 +49,9 @@ distributable through Light's pipeline; see [UPSTREAM-PROPOSAL.md](UPSTREAM-PROP
   local port to a destination on the network.
 - **Sign-in on the phone or a second device.** There is no browser to hand an address
   to, so the address is shown as a QR code and as text.
+- **Two things Android withholds.** Android blocks the routing socket the engine's runtime
+  uses to list network interfaces, and an app has no directory the library can find for its
+  log state. The tool hands the library Java's interface list and a scratch directory; see
+  [DESIGN.md](DESIGN.md), "Running on Android".
 - **Reconnect on open.** With no way to stay alive in the background, the tool restores
   its node from encrypted state whenever it starts.

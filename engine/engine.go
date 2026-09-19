@@ -15,7 +15,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -138,9 +142,25 @@ func (e *Engine) Start(cfg *Config) error {
 		return fmt.Errorf("preparing scratch directory: %w", err)
 	}
 
+	// The library keeps some log state of its own, socket statistics for one, and
+	// looks for a directory to put it in. An Android app has no home, cache or
+	// working directory it can name, and the library panics, taking the whole
+	// process with it, when it finds nowhere. Point it at the scratch directory,
+	// where it is wiped along with everything else.
+	logsDir := filepath.Join(filepath.Clean(cfg.Dir), "logs")
+	if err := os.MkdirAll(logsDir, 0o700); err != nil {
+		return fmt.Errorf("preparing scratch directory: %w", err)
+	}
+	if err := os.Setenv("TS_LOGS_DIR", logsDir); err != nil {
+		return fmt.Errorf("preparing scratch directory: %w", err)
+	}
+
 	// Log upload is off, always: the host owns diagnostics, and a node on a
-	// private network has no business sending its logs anywhere.
+	// private network has no business sending its logs anywhere. The library also
+	// writes a few lines through the standard logger, for instance when the default
+	// route changes, and on Android that output reaches the system log.
 	envknob.SetNoLogsNoSupport()
+	log.SetOutput(io.Discard)
 
 	key := strings.TrimSpace(cfg.AuthKey)
 	srv := &tsnet.Server{

@@ -39,9 +39,13 @@ noted:
 - The library's log upload is disabled and its log callbacks are discarded.
 - Forwards bind to loopback only and to one configured destination.
 
-**Not yet verified:** that the engine initialises and connects inside a tool's process
-on a production LightOS build. The reference tool has been built and tested against a
-local control server on a development machine.
+**Verified on one Light Phone III** (debug build installed with adb): the engine starts
+inside a tool's process, reaches the control service and obtains a sign-in address, and a
+wrong key is rejected and cleaned up. Getting there took two things from the host that an
+Android app does not have by default: the list of network interfaces (Android blocks the
+routing socket the Go runtime uses, so the tool passes Java's list instead) and a directory
+for the library's log state. Both are handled inside the tool and need nothing from the SDK.
+**Not yet verified:** a completed sign-in and connection.
 
 ## Request 2 (larger): a `vpn` capability
 
