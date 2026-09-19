@@ -1,10 +1,13 @@
 package com.tailscale.app.data
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -75,8 +78,18 @@ class TailnetController(
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
 
+    // Runs the clean-up for a rejected sign-in: engine callbacks may not call back
+    // into the engine, so they hand the work to this scope instead.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Volatile
     private var running = false
+
+    // True from the start of a first sign-in with a key until it connects. A key the
+    // network rejects is reported after the engine has already started, so this is
+    // what lets that failure be cleaned up like any other failed first sign-in.
+    @Volatile
+    private var freshKeyAttempt = false
 
     // Only read or written with [mutex] held.
     private var pendingFresh = false
@@ -106,6 +119,10 @@ class TailnetController(
                 }
                 TailnetUi(phase, if (phase == Phase.Error) detail else "", pending, hasNode())
             }
+            when (state) {
+                Tsengine.StateConnected -> freshKeyAttempt = false
+                Tsengine.StateError -> if (freshKeyAttempt) abandonFreshKeySignIn(detail)
+            }
         }
 
         override fun onAuthURL(url: String) {
@@ -130,7 +147,28 @@ class TailnetController(
         Validation.authKey(key)?.let { return it }
         return mutex.withLock {
             pendingFresh = !hasNode()
-            startLocked(key.trim())
+            freshKeyAttempt = pendingFresh
+            val problem = startLocked(key.trim())
+            if (problem != null) freshKeyAttempt = false
+            problem
+        }
+    }
+
+    /**
+     * Undoes a first sign-in whose key the network rejected: stops the engine and
+     * erases the node state it had already begun to write, so the user is back at the
+     * sign-in choices with the reason shown and nothing left on the phone.
+     */
+    private fun abandonFreshKeySignIn(reason: String) {
+        scope.launch {
+            mutex.withLock {
+                // Rejections repeat; only the first one has anything left to undo.
+                if (!freshKeyAttempt) return@withLock
+                freshKeyAttempt = false
+                stopLocked()
+                nodeVault.clear()
+                _ui.value = TailnetUi(Phase.Error, reason.ifEmpty { "Sign-in failed." }, null, hasNode = false)
+            }
         }
     }
 
@@ -191,6 +229,7 @@ class TailnetController(
     }
 
     private suspend fun stopLocked() = withContext(Dispatchers.IO) {
+        freshKeyAttempt = false
         if (running) runCatching { engine.stop() }
         running = false
         applied.clear()
@@ -214,6 +253,7 @@ class TailnetController(
                 running -> runCatching { engine.logout() }.isFailure
                 else -> hasNode()
             }
+            freshKeyAttempt = false
             if (running) runCatching { engine.stop() }
             running = false
             applied.clear()

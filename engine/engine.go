@@ -6,8 +6,9 @@
 //
 // Persistence is confined to the host-supplied SecretStore, so node keys never
 // reach disk unless the host chooses to write them there. Nothing else the
-// engine touches needs to survive: its scratch directory is disposable and is
-// wiped on Start, on Stop, and once a login completes.
+// engine touches needs to survive: its scratch directory is disposable. It is
+// wiped on Start and on Stop, and the library's log buffers are deleted as soon
+// as a login completes.
 package tsengine
 
 import (

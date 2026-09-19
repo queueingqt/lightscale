@@ -43,7 +43,10 @@ Lifecycle rules the controller enforces:
 - On a fresh install **nothing starts** until the user picks a method, so the tool
   never requests a sign-in address nobody asked for.
 - A failed or cancelled **first** sign-in wipes any node state it created, so a mistyped
-  key leaves nothing behind.
+  key leaves nothing behind. A wrong key is only reported after the engine has started,
+  by which point the library has already written a machine key; the controller stops the
+  engine and erases that state when the rejection arrives. This path compiles but has not
+  been exercised: it needs the native engine, which the JVM unit tests cannot load.
 - A device that has signed in before reconnects whenever the tool opens, from its
   stored state, with no new sign-in.
 - **Sign out** removes the device from the network, erases the vault and the settings,
@@ -61,7 +64,7 @@ Lifecycle rules the controller enforces:
 | Auth key | nowhere | Handed to the engine once and dropped. A test registers with a distinctive key and scans every stored entry for it. |
 | Sign-in address | memory | Shown on screen, not logged, not persisted. See the note below. |
 | Logs | nowhere | The library's log upload is switched off and both of its log callbacks are discarded. |
-| Engine scratch directory | `engine-scratch/` | Disposable. Wiped on start, on stop, and when a login completes. |
+| Engine scratch directory | `engine-scratch/` | Disposable. Wiped on start and on stop; its log buffers are also deleted as soon as a login completes. |
 
 Vault entries are named by a hash, so the names of stored items are not visible either,
 and writes are atomic. A tampered entry, or one copied over another, fails
@@ -70,9 +73,10 @@ the stored files for the plaintext of a secret.
 
 **Transient plaintext.** The node library keeps a log buffer in its scratch directory,
 and that buffer can hold the sign-in address and peer names while a login is in
-progress. The directory is wiped as soon as the login completes and whenever the engine
-starts or stops. If the process is killed mid-login, the leftovers remain until the next
-start wipes them.
+progress. The log buffers are deleted as soon as the login completes, and the whole
+directory is wiped whenever the engine starts or stops. If the process is killed
+mid-login, the leftovers remain until the next start wipes them. The library's log
+identity file stays in the directory while the engine runs.
 
 **Not protected.** Process memory (a JVM string cannot be zeroed, so an auth key lives
 until it is collected); the screen while a key or address is showing; and forwards,
