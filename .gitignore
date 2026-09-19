@@ -1,0 +1,18 @@
+# Build output
+engine/build/
+*.aar
+*.apk
+*.jar
+
+# Editor and tool state
+.idea/
+.vscode/
+.DS_Store
+.gradle/
+local.properties
+
+# Secrets must never be committed
+*.jks
+*.keystore
+.env
+.env.*
