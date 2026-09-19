@@ -1,0 +1,16 @@
+# Light Phone III tool manifest.
+
+[tool]
+id            = "com.tailscale.app"
+label         = "Tailscale"
+versionCode   = 1
+versionName   = "0.1.0"
+
+# INTERNET carries the tailnet node's own traffic. CAMERA is for scanning an
+# auth key from a QR code.
+permissions   = ["android.permission.INTERNET", "android.permission.CAMERA"]
+
+orientation   = "portrait"
+
+# Package of the SDK server this tool binds to.
+serverPackage = "com.thelightphone.sdk.emulator"
