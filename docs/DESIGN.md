@@ -138,9 +138,10 @@ renders in the Light theme; the engine loads and starts inside the tool's proces
 the real control service and gets a sign-in address, drawn as a QR code; masked key entry
 works on the Light keyboard; cancelling a first sign-in and submitting a wrong key both leave
 nothing on the phone; and in the one run checked, the sign-in address was on screen but in
-none of the app's files.
+none of the app's files. The phone's owner then completed a sign-in with "another
+device", using the address and QR code the tool showed.
 
-**Not yet verified:** a completed sign-in and connection, the devices list, forwards, the
-connection test, sign out, the camera scan, and how long the node survives in the
-background. The tool also passes the Light SDK's policy checks, which is a compile-time
-result.
+**Not yet verified:** signing in with a key, typed or scanned. Also not yet reported on
+after a sign-in: the devices list, forwards, the connection test, sign out, the camera
+scan, and how long the node survives in the background. The tool also passes the Light
+SDK's policy checks, which is a compile-time result.

@@ -41,11 +41,12 @@ noted:
 
 **Verified on one Light Phone III** (debug build installed with adb): the engine starts
 inside a tool's process, reaches the control service and obtains a sign-in address, and a
-wrong key is rejected and cleaned up. Getting there took two things from the host that an
+wrong key is rejected and cleaned up. The phone's owner then completed a sign-in from
+another device. Getting there took two things from the host that an
 Android app does not have by default: the list of network interfaces (Android blocks the
 routing socket the Go runtime uses, so the tool passes Java's list instead) and a directory
 for the library's log state. Both are handled inside the tool and need nothing from the SDK.
-**Not yet verified:** a completed sign-in and connection.
+**Not yet verified:** signing in with a key.
 
 ## Request 2 (larger): a `vpn` capability
 
