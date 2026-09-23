@@ -1,7 +1,21 @@
-# Tailscale for the Light Phone III
+# LightScale
 
-A Light SDK tool that joins a Light Phone III to a Tailscale or Headscale network,
-so the phone can reach servers on it.
+Joins a Light Phone III to a Tailscale or Headscale network, so the phone (and, with
+the standalone app below, every app on it) can reach servers there.
+
+Two things live here, because the Light SDK cannot grant a tool a real VPN — see
+[docs/SDK-CONSTRAINTS.md](docs/SDK-CONSTRAINTS.md) for the evidence, and
+[docs/UPSTREAM-PROPOSAL.md](docs/UPSTREAM-PROPOSAL.md) for the request filed over that:
+
+| | Where | Reaches |
+|---|---|---|
+| **LightScale**, the standalone app | [`standalone/`](standalone/) | Every app on the device, through a real `android.net.VpnService` |
+| The Light SDK tool | [`src/`](src/) | Only itself and apps using one of its Forwards |
+
+Both embed the same engine ([`engine/`](engine/), Go, built on Tailscale's own
+embeddable library) and share its userspace-only mode; the standalone app additionally
+hands the engine a real tun interface once it is signed in — see
+[docs/DESIGN.md](docs/DESIGN.md).
 
 The Light Phone III has no browser. Sign-in therefore happens **on the phone**
 whenever the identity provider allows it, and on a second device only when it does
@@ -15,65 +29,64 @@ not.
 | Auth key, scanned | on the phone, with its camera | the key is on a screen or printout as a QR code |
 | Another device | a phone or computer you already use | you have no key, your identity provider needs a browser, or a device needs approval |
 
-On the other-device path the tool shows a QR code and the address as plain text. It
+On the other-device path the app shows a QR code and the address as plain text. It
 never tries to open anything itself.
 
-Nothing starts on a fresh install until you pick a method, so the tool never asks the
+Nothing starts on a fresh install until you pick a method, so it never asks the
 network for a sign-in address you did not ask for.
 
-## What it does once signed in
+## What LightScale does once signed in
 
-- Shows this device's address and the other devices on the network.
-- **Forwards**: relays a loopback port on the phone to a device and port on the
-  network, so an app that only speaks to a local address can reach a server there.
-- **Test connection**: opens and closes a real connection to a device and port and
-  reports how long it took.
-- **Sign out**: removes the device from the network, erases everything this tool stores
+- **Connect**: brings the tailnet up as a real network interface — every app on the
+  device reaches it directly, the same as the official Tailscale app. IPv4 only for
+  now; see [`standalone/app/.../TailscaleVpnService.kt`](standalone/app/src/main/kotlin/com/lightscale/app/TailscaleVpnService.kt)'s
+  own doc for why.
+- **Connect on startup**: optionally brings the VPN up again on boot, once you have
+  connected at least once and granted the system's VPN consent — see
+  [`BootReceiver.kt`](standalone/app/src/main/kotlin/com/lightscale/app/BootReceiver.kt).
+- Shows this device's address and how many other devices on the network are online.
+- **Sign out**: removes the device from the network, erases everything the app stores
   on the phone, and destroys the encryption key.
 
-## How it works
-
-The tool embeds a userspace Tailscale node (`engine/`, built on Tailscale's embeddable
-library). It needs no VPN service and no permission beyond network access and the
-camera: the node runs inside the tool's own process, and the network is exposed to that
-process only.
-
-See [docs/DESIGN.md](docs/DESIGN.md) for the architecture and
-[docs/SDK-CONSTRAINTS.md](docs/SDK-CONSTRAINTS.md) for what the Light SDK does and does
-not allow, with the evidence.
+The Light SDK tool (`src/`) additionally has **Forwards** (relaying a loopback port to
+a device and port on the network) and a **Test connection** screen — worth keeping for
+Light's own tool ecosystem, or anywhere a userspace-only, no-VPN-permission footprint
+is what's wanted instead.
 
 ## Limits
 
-Read these before relying on it.
+Read these before relying on either.
 
-1. **It is not a system VPN.** Only this tool, and apps that use a forward, can reach
-   the network. A system VPN needs a capability the Light SDK does not offer.
-2. **The node lives as long as the tool's process.** Android may pause or end a
-   background process, and the SDK offers no way for a tool to prevent that other than
-   audio playback. The tool reconnects, without a new sign-in, whenever it opens.
-3. **Forwards are shared.** Loopback is open to every app on the phone, so any app can
-   use a forward while it exists. A forward only ever reaches the one destination you
-   configured.
-4. **Building needs a local edit to the SDK's dependency allowlist.** That is allowed
-   for development. Distributing through Light's own build and signing pipeline needs
-   the engine allowlisted upstream; see [docs/UPSTREAM-PROPOSAL.md](docs/UPSTREAM-PROPOSAL.md).
+1. **The Light SDK tool is not a system VPN and cannot become one.** Only it, and apps
+   using one of its Forwards, can reach the network through it — see
+   [docs/SDK-CONSTRAINTS.md](docs/SDK-CONSTRAINTS.md) for exactly what the Light SDK
+   blocks and why. LightScale, the standalone app, exists because of this limit, not
+   despite it.
+2. **LightScale is sideloaded**, not distributed through Light's own pipeline: it is
+   a plain Android app (`adb install`), signed for local development. See
+   [docs/BUILDING.md](docs/BUILDING.md).
+3. **The Light SDK tool's node lives only as long as its process.** Android may pause
+   or end a background process, and the SDK offers no way for a tool to prevent that
+   other than audio playback. It reconnects, without a new sign-in, whenever it opens.
+   LightScale does not have this limit: it is a real foreground `VpnService`.
 
 ## Data at rest
 
-Nothing sensitive is written to disk as plaintext. Node keys, settings and forwards live
-in an encrypted vault (AES-256-GCM, key held in the Android Keystore, each entry bound
-to its own name). Auth keys are never stored. The library's log upload is disabled and
-its log output is discarded. The full table, including what is not protected, is in
-[docs/DESIGN.md](docs/DESIGN.md).
+Nothing sensitive is written to disk as plaintext, in either app. Node keys, settings
+and (for the Light SDK tool) forwards live in an encrypted vault (AES-256-GCM, key held
+in the Android Keystore, each entry bound to its own name). Auth keys are never stored.
+The library's log upload is disabled and its log output is discarded. The full table,
+including what is not protected, is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `engine/` | The tailnet engine, in Go, packaged for Android with gomobile. Tested against a local control server. |
-| `src/` | The tool: screens, the vault, and the controller around the engine. |
-| `lighttool.toml`, `build.gradle.kts` | The tool's manifest and build file. |
-| `scripts/` | `engine.sh` builds and publishes the engine; `sdk.sh` drives a Light SDK checkout. |
+| `engine/` | The tailnet engine, in Go, packaged for Android with gomobile. Tested against a local control server, and (androidtun.go) against a real device. Shared by both apps. |
+| `standalone/` | **LightScale**, the standalone app: its own Gradle project, independent of any Light SDK checkout. |
+| `src/` | The Light SDK tool: screens, the vault, and the controller around the engine. |
+| `lighttool.toml`, `build.gradle.kts` | The Light SDK tool's manifest and build file. |
+| `scripts/` | `engine.sh` builds and publishes the engine; `sdk.sh` drives a Light SDK checkout for the tool. |
 | `docs/` | Design, SDK constraints, build steps, and the upstream proposal. |
 
 ## Building

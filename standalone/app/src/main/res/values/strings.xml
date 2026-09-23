@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">LightScale</string>
+    <string name="notif_channel_name">LightScale connection</string>
+    <string name="notif_connecting">Connecting…</string>
+    <string name="notif_connected">Connected</string>
+    <string name="notif_disconnect">Disconnect</string>
+</resources>

@@ -1,8 +1,8 @@
 # Light Phone III tool manifest.
 
 [tool]
-id            = "com.tailscale.app"
-label         = "Tailscale"
+id            = "com.lightscale.app.tool"
+label         = "LightScale"
 versionCode   = 1
 versionName   = "0.1.0"
 

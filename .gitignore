@@ -1,14 +1,17 @@
 # Build output
 engine/build/
+standalone/app/build/
 *.aar
 *.apk
 *.jar
+!standalone/gradle/wrapper/gradle-wrapper.jar
 
 # Editor and tool state
 .idea/
 .vscode/
 .DS_Store
 .gradle/
+standalone/.gradle/
 local.properties
 
 # Secrets must never be committed
