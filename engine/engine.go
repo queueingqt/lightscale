@@ -1,8 +1,10 @@
-// Package tsengine embeds a userspace Tailscale node for a LightOS tool.
+// Package tsengine embeds a Tailscale node for an Android host.
 //
-// It needs no VPN service and no special permission beyond network access: the
-// node runs entirely inside the host process and exposes the tailnet to that
-// process only, through Dial, Reach and loopback Forwards.
+// Start needs no VPN service and no special permission beyond network access: the node
+// runs entirely inside the host process and exposes the tailnet to that process only,
+// through Dial, Reach and loopback Forwards. StartVPN instead takes over a tun
+// interface a host's android.net.VpnService has already established, so every app on
+// the device reaches the tailnet directly.
 //
 // Persistence is confined to the host-supplied SecretStore, so node keys never
 // reach disk unless the host chooses to write them there. Nothing else the
@@ -25,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tailscale/wireguard-go/tun"
 	"tailscale.com/client/local"
 	"tailscale.com/envknob"
 	"tailscale.com/ipn"
@@ -99,6 +102,10 @@ type running struct {
 	cancel  context.CancelFunc
 	watch   sync.WaitGroup
 	fwd     map[string]*forward
+	// tunDevice is nil in userspace-only mode (Start). tsnet.Server.Close does not
+	// close a Tun it was merely given rather than having created itself, so this
+	// package must close it, or the fd Android handed over would leak.
+	tunDevice tun.Device
 }
 
 // NewEngine returns a stopped engine. store and lis are required.
@@ -127,9 +134,33 @@ func validateConfig(cfg *Config) error {
 	return nil
 }
 
-// Start brings the node up. It returns once the node has been created; sign-in
-// and connection progress arrive through the Listener.
+// Start brings the node up in userspace-only mode: it exposes the tailnet to this
+// process alone, through Dial, Reach and loopback Forwards. It returns once the node
+// has been created; sign-in and connection progress arrive through the Listener.
 func (e *Engine) Start(cfg *Config) error {
+	return e.start(cfg, nil)
+}
+
+// StartVPN brings the node up as a real network interface: tunFD is a tun character
+// device Android's VpnService.Builder.establish has already created, addressed and
+// routed, and mtu is the MTU it was established with. Every other app on the device
+// reaches the tailnet through the interface directly; this package's own Forward
+// mechanism is unnecessary in this mode (though harmless to still call) since nothing
+// is confined to this process anymore. It returns once the node has been created;
+// sign-in and connection progress arrive through the Listener, the same as Start.
+func (e *Engine) StartVPN(cfg *Config, tunFD int, mtu int) error {
+	dev, err := newAndroidTUN(tunFD, mtu)
+	if err != nil {
+		return fmt.Errorf("tun device: %w", err)
+	}
+	if err := e.start(cfg, dev); err != nil {
+		_ = dev.Close()
+		return err
+	}
+	return nil
+}
+
+func (e *Engine) start(cfg *Config, tunDevice tun.Device) error {
 	if err := validateConfig(cfg); err != nil {
 		return err
 	}
@@ -170,6 +201,12 @@ func (e *Engine) Start(cfg *Config) error {
 		AuthKey:    key,
 		ControlURL: cfg.ControlURL,
 		Ephemeral:  cfg.Ephemeral,
+		// nil in userspace-only mode, which is exactly Start's existing contract:
+		// tsnet falls back to its own internal fake TUN and processes packets
+		// against its own netstack instead. Set only by StartVPN, in which case
+		// tsnet reads and writes real packets through it instead, and leaves
+		// routing to the interface Android already installed.
+		Tun: tunDevice,
 		// Both default to a writer that reaches the system log, which would
 		// carry the sign-in address. Discard them explicitly.
 		Logf:     logger.Discard,
@@ -193,12 +230,13 @@ func (e *Engine) Start(cfg *Config) error {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &running{
-		srv:     srv,
-		lc:      lc,
-		dir:     cfg.Dir,
-		haveKey: key != "",
-		cancel:  cancel,
-		fwd:     map[string]*forward{},
+		srv:       srv,
+		lc:        lc,
+		dir:       cfg.Dir,
+		haveKey:   key != "",
+		cancel:    cancel,
+		fwd:       map[string]*forward{},
+		tunDevice: tunDevice,
 	}
 	e.run = r
 	r.watch.Add(1)
@@ -227,6 +265,9 @@ func (e *Engine) stopLocked() {
 	}
 	r.watch.Wait()
 	_ = r.srv.Close()
+	if r.tunDevice != nil {
+		_ = r.tunDevice.Close()
+	}
 	_ = wipeScratchDir(r.dir)
 	e.emit(StateStopped, "")
 }

@@ -454,6 +454,59 @@ func TestBadAuthKeyIsReportedNotSilent(t *testing.T) {
 	}
 }
 
+// TestStartVPNWiresTunThroughToTheRunningNode is an end-to-end check that StartVPN's
+// fd plumbing actually reaches a running tsnet.Server: the node signs in and reaches
+// StateConnected with a real (if fake-backed) tun.Device wired in, and Stop still
+// closes it. It cannot exercise real packet routing — that needs an actual kernel tun
+// interface, which only Android's VpnService.Builder.establish can create — see
+// androidtun_test.go's fdPair for what stands in for it here.
+func TestStartVPNWiresTunThroughToTheRunningNode(t *testing.T) {
+	url, _ := startControl(t, func(c *testcontrol.Server) { c.RequireAuthKey = "k" })
+	e, rec, cfg := newNode(t, url, "vpn-node", "k", newMemStore())
+
+	fd, kernel := fdPair(t)
+	defer kernel.Close()
+	if err := e.StartVPN(cfg, fd, 1280); err != nil {
+		t.Fatal(err)
+	}
+	rec.waitState(t, StateConnected, 60*time.Second)
+
+	st, err := e.Status()
+	if err != nil || st.IPv4 == "" {
+		t.Fatalf("status with a VPN tun wired in: %+v, %v", st, err)
+	}
+
+	// Stop must complete without hanging or panicking: wgengine's own shutdown
+	// already closes whatever tun.Device it was configured with, and this
+	// package's stopLocked closes it again unconditionally on top of that — the
+	// two closes racing, or landing in either order, must be harmless. (That the
+	// fd is actually released is androidtun_test.go's job, in a context with no
+	// other fd activity to confuse the check: a real tsnet node here opens and
+	// closes plenty of fds of its own during shutdown, which makes asserting
+	// anything about one specific fd number unreliable.)
+	done := make(chan struct{})
+	go func() { e.Stop(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Stop did not return")
+	}
+}
+
+// TestStartVPNRejectsABadTun confirms StartVPN validates the fd/mtu it is given
+// before ever touching the engine's running state, the same discipline Start already
+// applies to Config via validateConfig.
+func TestStartVPNRejectsABadTun(t *testing.T) {
+	e := NewEngine(newMemStore(), newRecorder())
+	cfg := &Config{Dir: scratch(t), Hostname: "bad-tun"}
+	if err := e.StartVPN(cfg, -1, 1280); err == nil {
+		t.Fatal("negative fd must be rejected")
+	}
+	if e.run != nil {
+		t.Fatal("a rejected StartVPN must not leave the engine marked running")
+	}
+}
+
 func TestStopIsIdempotentAndDoubleStartRejected(t *testing.T) {
 	url, _ := startControl(t, func(c *testcontrol.Server) { c.RequireAuthKey = "k" })
 	e, rec, cfg := newNode(t, url, "solo", "k", newMemStore())
