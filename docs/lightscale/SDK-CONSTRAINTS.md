@@ -32,7 +32,7 @@ the durable reference.
 
 ## The dev-only edits
 
-`scripts/sdk.sh prepare` makes two edits to an SDK checkout, never to this repository:
+This tree makes two edits to the SDK (see BUILDING.md):
 
 1. Adds the engine's coordinate to `ALLOWED_DEPENDENCIES`.
 2. Adds `mavenLocal()` to the checkout's repositories, so Gradle finds the engine that

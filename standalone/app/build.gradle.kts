@@ -1,11 +1,11 @@
 // LightScale: a real android.net.VpnService joining a Light Phone III to a Tailscale or
-// Headscale network, unlike ../../src (the Light SDK tool this supersedes for anything that
-// needs system-wide reach), which cannot declare one — see ../../docs/SDK-CONSTRAINTS.md.
+// Headscale network, unlike ../../tool/src (the Light SDK tool this supersedes for anything that
+// needs system-wide reach), which cannot declare one — see ../../docs/lightscale/SDK-CONSTRAINTS.md.
 //
 // The tsengine version below is hand-kept in sync with ../../engine/VERSION for now
 // (0.2.0) — ../../scripts/engine.sh publish must be run after any engine/ change,
 // before this app will pick it up. Worth scripting the substitution the way
-// ../../build.gradle.kts's own @ENGINE_VERSION@ placeholder does, once this app's
+// ../../tool/build.gradle.kts's own @ENGINE_VERSION@ placeholder does, once this app's
 // build has settled down.
 plugins {
     alias(libs.plugins.android.application)
@@ -34,7 +34,7 @@ android {
 
     // Debug-signed on purpose: this app is sideloaded (adb install), the same as every
     // other build this whole project has produced so far, not distributed through a
-    // store. See ../../docs/BUILDING.md.
+    // store. See ../../docs/lightscale/BUILDING.md.
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -59,7 +59,7 @@ kotlin {
 
 dependencies {
     // sdk:ui (light-sdk's own :sdk:ui:publishToMavenLocal) — every ported screen
-    // (../../src's own HomeScreen.kt etc., copied in unchanged) is built against this. It
+    // (../../tool/src's own HomeScreen.kt etc., copied in unchanged) is built against this. It
     // exposes compose-bom/ui/foundation/material3/runtime and light-keyboard as `api`, so
     // none of those need declaring again here.
     implementation("com.thelightphone:sdk-ui:0.4.2")

@@ -15,7 +15,7 @@ import java.io.File
  * Process-wide wiring. Built once, from whichever screen asks first; the initial
  * screen asks as it is created so the graph exists from launch.
  *
- * Identical in shape to the Light SDK tool's own Graph (../../../../../src/.../Graph.kt) —
+ * Identical in shape to the Light SDK tool's own Graph (../../../../../tool/src/.../Graph.kt) —
  * only SealedLightContext's origin differs (com.lightscale.app.lightcompat, not
  * com.thelightphone.sdk; see lightcompat/LightActivity.kt's doc). nodeVault is also exposed
  * directly here, which the original does not need to: BootReceiver has to check whether a

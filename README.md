@@ -4,18 +4,18 @@ Joins a Light Phone III to a Tailscale or Headscale network, so the phone (and, 
 the standalone app below, every app on it) can reach servers there.
 
 Two things live here, because the Light SDK cannot grant a tool a real VPN — see
-[docs/SDK-CONSTRAINTS.md](docs/SDK-CONSTRAINTS.md) for the evidence, and
-[docs/UPSTREAM-PROPOSAL.md](docs/UPSTREAM-PROPOSAL.md) for the request filed over that:
+[docs/lightscale/SDK-CONSTRAINTS.md](docs/lightscale/SDK-CONSTRAINTS.md) for the evidence, and
+[docs/lightscale/UPSTREAM-PROPOSAL.md](docs/lightscale/UPSTREAM-PROPOSAL.md) for the request filed over that:
 
 | | Where | Reaches |
 |---|---|---|
 | **LightScale**, the standalone app | [`standalone/`](standalone/) | Every app on the device, through a real `android.net.VpnService` |
-| The Light SDK tool | [`src/`](src/) | Only itself and apps using one of its Forwards |
+| The Light SDK tool | [`tool/`](tool/) | Only itself and apps using one of its Forwards |
 
 Both embed the same engine ([`engine/`](engine/), Go, built on Tailscale's own
 embeddable library) and share its userspace-only mode; the standalone app additionally
 hands the engine a real tun interface once it is signed in — see
-[docs/DESIGN.md](docs/DESIGN.md).
+[docs/lightscale/DESIGN.md](docs/lightscale/DESIGN.md).
 
 The Light Phone III has no browser. Sign-in therefore happens **on the phone**
 whenever the identity provider allows it, and on a second device only when it does
@@ -48,7 +48,7 @@ network for a sign-in address you did not ask for.
 - **Sign out**: removes the device from the network, erases everything the app stores
   on the phone, and destroys the encryption key.
 
-The Light SDK tool (`src/`) additionally has **Forwards** (relaying a loopback port to
+The Light SDK tool (`tool/`) additionally has **Forwards** (relaying a loopback port to
 a device and port on the network) and a **Test connection** screen — worth keeping for
 Light's own tool ecosystem, or anywhere a userspace-only, no-VPN-permission footprint
 is what's wanted instead.
@@ -59,13 +59,10 @@ Read these before relying on either.
 
 1. **The Light SDK tool is not a system VPN and cannot become one.** Only it, and apps
    using one of its Forwards, can reach the network through it — see
-   [docs/SDK-CONSTRAINTS.md](docs/SDK-CONSTRAINTS.md) for exactly what the Light SDK
+   [docs/lightscale/SDK-CONSTRAINTS.md](docs/lightscale/SDK-CONSTRAINTS.md) for exactly what the Light SDK
    blocks and why. LightScale, the standalone app, exists because of this limit, not
    despite it.
-2. **LightScale is sideloaded**, not distributed through Light's own pipeline: it is
-   a plain Android app (`adb install`), signed for local development. See
-   [docs/BUILDING.md](docs/BUILDING.md).
-3. **The Light SDK tool's node lives only as long as its process.** Android may pause
+2. **The Light SDK tool's node lives only as long as its process.** Android may pause
    or end a background process, and the SDK offers no way for a tool to prevent that
    other than audio playback. It reconnects, without a new sign-in, whenever it opens.
    LightScale does not have this limit: it is a real foreground `VpnService`.
@@ -76,7 +73,7 @@ Nothing sensitive is written to disk as plaintext, in either app. Node keys, set
 and (for the Light SDK tool) forwards live in an encrypted vault (AES-256-GCM, key held
 in the Android Keystore, each entry bound to its own name). Auth keys are never stored.
 The library's log upload is disabled and its log output is discarded. The full table,
-including what is not protected, is in [docs/DESIGN.md](docs/DESIGN.md).
+including what is not protected, is in [docs/lightscale/DESIGN.md](docs/lightscale/DESIGN.md).
 
 ## Layout
 
@@ -84,11 +81,11 @@ including what is not protected, is in [docs/DESIGN.md](docs/DESIGN.md).
 |---|---|
 | `engine/` | The tailnet engine, in Go, packaged for Android with gomobile. Tested against a local control server, and (androidtun.go) against a real device. Shared by both apps. |
 | `standalone/` | **LightScale**, the standalone app: its own Gradle project, independent of any Light SDK checkout. |
-| `src/` | The Light SDK tool: screens, the vault, and the controller around the engine. |
-| `lighttool.toml`, `build.gradle.kts` | The Light SDK tool's manifest and build file. |
-| `scripts/` | `engine.sh` builds and publishes the engine; `sdk.sh` drives a Light SDK checkout for the tool. |
-| `docs/` | Design, SDK constraints, build steps, and the upstream proposal. |
+| `tool/` | The Light SDK tool: `tool/src/` (screens, the vault, and the controller around the engine), plus its manifest `tool/lighttool.toml` and build file `tool/build.gradle.kts`. |
+| `scripts/` | `engine.sh` builds and publishes the engine. |
+| `docs/lightscale/` | Design, SDK constraints, build steps, and the upstream proposal. |
+| everything else at the root | An unmodified copy of the Light SDK 0.4.2 (`sdk/`, `plugin/`, `signer/`, `builder/`, ...; licence in `LICENSE-light-sdk`), because Light's builder needs the tool inside an SDK tree. Two local edits: `mavenLocal()` in `settings.gradle.kts` and the engine on the plugin's dependency allowlist. |
 
 ## Building
 
-See [docs/BUILDING.md](docs/BUILDING.md).
+See [docs/lightscale/BUILDING.md](docs/lightscale/BUILDING.md).

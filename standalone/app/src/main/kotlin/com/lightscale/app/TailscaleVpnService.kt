@@ -23,7 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * A real system VPN: establishes a tun interface via [VpnService.Builder] and hands it to
  * [com.lightscale.app.data.TailnetController.startVpn], so every app on the device reaches the
- * tailnet, not just this one — see ../../../docs/DESIGN.md and ../../../src (the Light SDK
+ * tailnet, not just this one — see ../../../docs/lightscale/DESIGN.md and ../../../tool/src (the Light SDK
  * tool) for the userspace-only alternative this supersedes for anything that needs
  * system-wide reach.
  *

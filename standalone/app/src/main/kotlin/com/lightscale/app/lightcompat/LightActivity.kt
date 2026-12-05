@@ -11,7 +11,7 @@ package com.lightscale.app.lightcompat
 //    AndroidManifest.xml entry (see ../../../../../../AndroidManifest.xml) — the real
 //    LightActivity is instantiated through Light's own registry/KSP machinery, which is part
 //    of the constrained tool-build pipeline this app cannot use (see
-//    ../../../../../../../docs/SDK-CONSTRAINTS.md).
+//    ../../../../../../../docs/lightscale/SDK-CONSTRAINTS.md).
 //  - No @InitialScreen registry lookup: the initial screen is just named directly below.
 //  - requestVpnConnect/disconnectVpn are new — the one thing an ordinary Light SDK tool has no
 //    way to do at all (see ../../../../../../../README.md).

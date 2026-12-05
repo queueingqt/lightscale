@@ -13,6 +13,7 @@ import com.tailscale.app.data.Validation
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
+import com.thelightphone.sdk.textentry.LightTextEditResult
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightScrollView
@@ -92,13 +93,13 @@ class AdvancedScreen(activity: SealedLightActivity) : LightScreen<Unit, Advanced
                     ValueRow("Control server", controlLabel)
                 } else {
                     MenuRow("Device name", settings.hostname) {
-                        navigateTo({ a -> TextEditScreen(a, "Device name", settings.hostname) }) {
-                            viewModel.setHostname(it.trim())
+                        editText(title = "Device name", text = settings.hostname, singleLine = true) { r ->
+                            if (r is LightTextEditResult.Submitted) viewModel.setHostname(r.text.trim())
                         }
                     }
                     MenuRow("Control server", controlLabel) {
-                        navigateTo({ a -> TextEditScreen(a, "Control server", settings.controlUrl) }) {
-                            viewModel.setControlUrl(it.trim())
+                        editText(title = "Control server", text = settings.controlUrl, singleLine = true) { r ->
+                            if (r is LightTextEditResult.Submitted) viewModel.setControlUrl(r.text.trim())
                         }
                     }
                 }

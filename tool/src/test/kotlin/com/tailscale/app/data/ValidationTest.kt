@@ -26,17 +26,6 @@ class ValidationTest {
     }
 
     @Test
-    fun authKeys() {
-        listOf(
-            "unit-test-key-abcdefgh1234-placeholder",
-            "0123456789abcdef0123456789abcdef0123456789abcdef", // hex pre-auth key
-            "  unit-test-key-abcdefgh1234-placeholder  ",
-        ).forEach { assertNull(Validation.authKey(it), it) }
-        listOf("", "short", "has space inside12345", "bad/char/1234567", "x".repeat(257))
-            .forEach { assertNotNull(Validation.authKey(it), it) }
-    }
-
-    @Test
     fun forwardNames() {
         assertNull(Validation.forwardName("Music"))
         assertNotNull(Validation.forwardName(""))

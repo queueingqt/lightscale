@@ -8,7 +8,6 @@ import java.net.URI
  */
 object Validation {
     private val hostnamePattern = Regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
-    private val keyPattern = Regex("^[A-Za-z0-9._-]{8,256}$")
 
     fun hostname(value: String): String? =
         if (hostnamePattern.matches(value)) null else "Use 1-63 lowercase letters, digits or hyphens."
@@ -22,10 +21,6 @@ object Validation {
             !uri.host.isNullOrEmpty()
         return if (ok) null else "Enter the full address, including http or https."
     }
-
-    /** Accepts any key shape: hosted keys and self-hosted pre-auth keys differ. */
-    fun authKey(value: String): String? =
-        if (keyPattern.matches(value.trim())) null else "That does not look like an auth key."
 
     fun forwardName(value: String): String? =
         if (value.isBlank() || value.length > 32) "Use 1-32 characters." else null

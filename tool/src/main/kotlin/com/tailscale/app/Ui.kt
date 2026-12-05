@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
@@ -68,10 +69,11 @@ fun ValueRow(label: String, value: String) {
 
 /** A paragraph of explanation or status. */
 @Composable
-fun InfoText(text: String, modifier: Modifier = Modifier) {
+fun InfoText(text: String, modifier: Modifier = Modifier, align: TextAlign? = null) {
     LightText(
         text = text,
         variant = LightTextVariant.Detail,
+        align = align,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.5f.gridUnitsAsDp()),

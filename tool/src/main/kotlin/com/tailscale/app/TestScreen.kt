@@ -13,6 +13,7 @@ import com.tailscale.app.data.Validation
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
+import com.thelightphone.sdk.textentry.LightTextEditResult
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightScrollView
@@ -81,7 +82,9 @@ class TestScreen(activity: SealedLightActivity) : LightScreen<Unit, TestViewMode
                     MenuRow("Test ${forward.name}", forward.destination) { viewModel.test(forward.destination) }
                 }
                 MenuRow("Test another address") {
-                    navigateTo({ a -> TextEditScreen(a, "Device and port", "") }) { viewModel.test(it) }
+                    editText(title = "Device and port", text = "", singleLine = true) { r ->
+                        if (r is LightTextEditResult.Submitted) viewModel.test(r.text)
+                    }
                 }
             }
         }

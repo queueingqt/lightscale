@@ -85,12 +85,6 @@ class TailnetController(
     @Volatile
     private var running = false
 
-    // True from the start of a first sign-in with a key until it connects. A key the
-    // network rejects is reported after the engine has already started, so this is
-    // what lets that failure be cleaned up like any other failed first sign-in.
-    @Volatile
-    private var freshKeyAttempt = false
-
     // Only read or written with [mutex] held.
     private var pendingFresh = false
     private val applied = mutableMapOf<String, ForwardSpec>()
@@ -119,10 +113,6 @@ class TailnetController(
                 }
                 TailnetUi(phase, if (phase == Phase.Error) detail else "", pending, hasNode())
             }
-            when (state) {
-                Tsengine.StateConnected -> freshKeyAttempt = false
-                Tsengine.StateError -> if (freshKeyAttempt) abandonFreshKeySignIn(detail)
-            }
         }
 
         override fun onAuthURL(url: String) {
@@ -141,46 +131,12 @@ class TailnetController(
     // --- Signing in ------------------------------------------------------------
 
     /**
-     * Signs in with an auth key, entered or scanned in the app. Returns a message
-     * if the key was rejected before anything started; problems the network reports
-     * afterwards arrive through [ui].
-     */
-    suspend fun signInWithKey(key: String): String? {
-        Validation.authKey(key)?.let { return it }
-        return mutex.withLock {
-            pendingFresh = !hasNode()
-            freshKeyAttempt = pendingFresh
-            val problem = startLocked(key.trim())
-            if (problem != null) freshKeyAttempt = false
-            problem
-        }
-    }
-
-    /**
-     * Undoes a first sign-in whose key the network rejected: stops the engine and
-     * erases the node state it had already begun to write, so the user is back at the
-     * sign-in choices with the reason shown and nothing left on the phone.
-     */
-    private fun abandonFreshKeySignIn(reason: String) {
-        scope.launch {
-            mutex.withLock {
-                // Rejections repeat; only the first one has anything left to undo.
-                if (!freshKeyAttempt) return@withLock
-                freshKeyAttempt = false
-                stopLocked()
-                nodeVault.clear()
-                _ui.value = TailnetUi(Phase.Error, reason.ifEmpty { "Sign-in failed." }, null, hasNode = false)
-            }
-        }
-    }
-
-    /**
      * Starts a sign-in that is completed on another device. The address to use
      * arrives through [ui] as [TailnetUi.authUrl].
      */
     suspend fun beginOtherDeviceSignIn(): String? = mutex.withLock {
         pendingFresh = !hasNode()
-        startLocked(null)
+        startLocked()
     }
 
     /** Abandons a sign-in that has not completed, leaving nothing behind. */
@@ -195,17 +151,17 @@ class TailnetController(
     suspend fun resumeIfNeeded() = mutex.withLock {
         if (!running && hasNode()) {
             pendingFresh = false
-            startLocked(null)
+            startLocked()
         }
     }
 
     /** Restarts the node from its stored state, for recovering from an error. */
     suspend fun retry(): String? = mutex.withLock {
         pendingFresh = !hasNode()
-        startLocked(null)
+        startLocked()
     }
 
-    private suspend fun startLocked(authKey: String?): String? = withContext(Dispatchers.IO) {
+    private suspend fun startLocked(): String? = withContext(Dispatchers.IO) {
         if (running) runCatching { engine.stop() }
         running = false
         applied.clear()
@@ -216,7 +172,6 @@ class TailnetController(
             setDir(scratchDir.absolutePath)
             setHostname(settings.hostname)
             setControlURL(settings.controlUrl)
-            setAuthKey(authKey.orEmpty())
         }
         try {
             engine.start(config)
@@ -231,7 +186,6 @@ class TailnetController(
     }
 
     private suspend fun stopLocked() = withContext(Dispatchers.IO) {
-        freshKeyAttempt = false
         if (running) runCatching { engine.stop() }
         running = false
         applied.clear()
@@ -255,8 +209,7 @@ class TailnetController(
                 running -> runCatching { engine.logout() }.isFailure
                 else -> hasNode()
             }
-            freshKeyAttempt = false
-            if (running) runCatching { engine.stop() }
+                if (running) runCatching { engine.stop() }
             running = false
             applied.clear()
             _forwards.value = emptyMap()

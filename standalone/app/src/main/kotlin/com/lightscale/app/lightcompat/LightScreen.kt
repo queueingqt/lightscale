@@ -2,7 +2,7 @@ package com.lightscale.app.lightcompat
 
 // A near-verbatim copy of com.thelightphone.sdk's own LightScreen.kt (see
 // light-sdk/sdk/client/src/main/kotlin/com/thelightphone/sdk/LightScreen.kt), which every
-// screen ported from ../../../../../../../src (the Light SDK tool) is written against.
+// screen ported from ../../../../../../../tool/src (the Light SDK tool) is written against.
 //
 // It cannot be depended on directly: SealedLightActivity there takes a LightActivity, whose
 // constructor is `internal` to that module, so nothing outside it can ever obtain one — the SDK

@@ -12,6 +12,7 @@ import com.tailscale.app.data.Validation
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
+import com.thelightphone.sdk.textentry.LightTextEditResult
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightModalManager
@@ -104,16 +105,18 @@ class ForwardEditScreen(
             LightScrollView(modifier = Modifier.fillMaxWidth()) {
                 error?.let { InfoText(it) }
                 MenuRow("Name", name.ifEmpty { "Tap to set" }) {
-                    navigateTo({ a -> TextEditScreen(a, "Name", name) }) { viewModel.name.value = it.trim() }
+                    editText(title = "Name", text = name, singleLine = true) { r ->
+                        if (r is LightTextEditResult.Submitted) viewModel.name.value = r.text.trim()
+                    }
                 }
                 MenuRow("Destination", destination.ifEmpty { "Tap to set: a device name and port" }) {
-                    navigateTo({ a -> TextEditScreen(a, "Destination", destination) }) {
-                        viewModel.destination.value = it.trim()
+                    editText(title = "Destination", text = destination, singleLine = true) { r ->
+                        if (r is LightTextEditResult.Submitted) viewModel.destination.value = r.text.trim()
                     }
                 }
                 MenuRow("Local port", port.ifEmpty { "Tap to set: 1024 to 65535" }) {
-                    navigateTo({ a -> TextEditScreen(a, "Local port", port) }) {
-                        viewModel.port.value = it.trim()
+                    editText(title = "Local port", text = port, singleLine = true) { r ->
+                        if (r is LightTextEditResult.Submitted) viewModel.port.value = r.text.trim()
                     }
                 }
                 MenuRow("Save") { viewModel.save { goBack() } }
