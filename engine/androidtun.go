@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/tailscale/wireguard-go/tun"
@@ -25,7 +26,14 @@ type androidTUN struct {
 	events    chan tun.Event
 	closeOnce sync.Once
 	closeErr  error
+
+	// dns answers lookups sent to the node's resolver. Nil until the node is up, in
+	// which case those lookups are answered from the device's own resolvers alone.
+	dns atomic.Pointer[dnsQuerier]
 }
+
+// setDNSQuerier gives the device the node's own resolver to ask first. See dnsproxy.go.
+func (t *androidTUN) setDNSQuerier(q dnsQuerier) { t.dns.Store(&q) }
 
 // newAndroidTUN takes ownership of fd: closing the returned Device closes fd. fd must
 // be a tun character device already established and up (as VpnService.establish
@@ -69,12 +77,30 @@ func (t *androidTUN) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 	if len(bufs) == 0 {
 		return 0, nil
 	}
-	n, err := t.file.Read(bufs[0][offset:])
-	if err != nil {
-		return 0, err
+	for {
+		n, err := t.file.Read(bufs[0][offset:])
+		if err != nil {
+			return 0, err
+		}
+		if req, ok := parseDNSQuery(bufs[0][offset : offset+n]); ok {
+			go t.answerDNS(req)
+			continue
+		}
+		sizes[0] = n
+		return 1, nil
 	}
-	sizes[0] = n
-	return 1, nil
+}
+
+// answerDNS replies to a lookup an app sent to the node's resolver. The reply is
+// written straight to the device: it never goes through the node.
+func (t *androidTUN) answerDNS(req dnsRequest) {
+	var node dnsQuerier
+	if q := t.dns.Load(); q != nil {
+		node = *q
+	}
+	if reply := answerDNS(req, node, t.mtu); reply != nil {
+		_, _ = t.file.Write(reply)
+	}
 }
 
 // Write sends each of bufs as its own packet, matching Read's one-packet-per-call

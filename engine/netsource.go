@@ -23,10 +23,12 @@ type NetworkSource interface {
 	//
 	//	{"default": "wlan0", "interfaces": [
 	//	  {"name": "wlan0", "index": 3, "mtu": 1500, "up": true, "loopback": false,
-	//	   "pointToPoint": false, "multicast": true, "addrs": ["192.0.2.5/24"]}]}
+	//	   "pointToPoint": false, "multicast": true, "addrs": ["192.0.2.5/24"]}],
+	//	 "dns": ["192.0.2.1"]}
 	//
 	// "default" names the interface carrying the default route, or is empty when
-	// there is none. Each address is an IP and prefix length, with no zone suffix.
+	// there is none. "dns" lists the resolvers of the device's own network, never the
+	// VPN's: the engine asks them for names the tailnet cannot answer. Each address is an IP and prefix length, with no zone suffix.
 	Interfaces() (string, error)
 }
 
@@ -44,6 +46,7 @@ type interfaceInfo struct {
 type networkSnapshot struct {
 	Default    string          `json:"default"`
 	Interfaces []interfaceInfo `json:"interfaces"`
+	DNS        []string        `json:"dns"`
 }
 
 // SetNetworkSource makes src the node library's only source of interface
@@ -65,6 +68,7 @@ func (e *Engine) SetNetworkSource(src NetworkSource) {
 		// Refreshed on every lookup, which the network monitor repeats while the
 		// device's networks change, so the default route follows them.
 		setDefaultRouteInterface(snap.Default)
+		setSystemDNS(snap.resolvers())
 		return snap.interfaces()
 	})
 }
@@ -75,6 +79,17 @@ func parseNetworkSnapshot(raw string) (*networkSnapshot, error) {
 		return nil, fmt.Errorf("network interface list is not valid: %w", err)
 	}
 	return &snap, nil
+}
+
+// resolvers returns the device's own DNS servers, skipping any that do not parse.
+func (s *networkSnapshot) resolvers() []netip.Addr {
+	var out []netip.Addr
+	for _, d := range s.DNS {
+		if a, err := netip.ParseAddr(stripZone(d)); err == nil {
+			out = append(out, a.Unmap())
+		}
+	}
+	return out
 }
 
 func (s *networkSnapshot) interfaces() ([]netmon.Interface, error) {

@@ -26,6 +26,8 @@ data class NetSnapshot(
     /** The interface most likely to carry the default route, or empty. */
     @SerialName("default") val defaultInterface: String,
     val interfaces: List<NetInterface>,
+    /** The device's own DNS servers, never the VPN's, for names the tailnet cannot answer. */
+    val dns: List<String> = emptyList(),
 )
 
 /**
@@ -34,7 +36,9 @@ data class NetSnapshot(
  * start without being told. Java's own interface lookup still works, and this hands
  * its answer over.
  */
-class AndroidNetworkSource : NetworkSource {
+class AndroidNetworkSource(
+    private val dnsServers: () -> List<String> = { emptyList() },
+) : NetworkSource {
     private val json = Json
 
     override fun interfaces(): String = json.encodeToString(snapshot())
@@ -56,7 +60,7 @@ class AndroidNetworkSource : NetworkSource {
                 },
             )
         }
-        return NetSnapshot(chooseDefaultInterface(list), list)
+        return NetSnapshot(chooseDefaultInterface(list), list, dnsServers())
     }
 }
 

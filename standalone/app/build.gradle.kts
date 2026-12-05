@@ -74,7 +74,7 @@ dependencies {
     implementation(libs.zxing.core) // QrCode.kt draws the "sign in from another device" QR itself.
     // The embedded tailnet engine (../../engine), published to the local Maven
     // repository by ../../scripts/engine.sh publish.
-    implementation("local.tsengine:tsengine:0.2.0")
+    implementation("local.tsengine:tsengine:0.3.2")
 
     testImplementation(libs.kotlin.test)
 }

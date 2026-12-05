@@ -93,6 +93,9 @@ class TailscaleVpnService : VpnService() {
                 .setMtu(MTU)
                 .addAddress(address, 32)
                 .addRoute(TAILSCALE_CGNAT_RANGE, TAILSCALE_CGNAT_PREFIX)
+                // Every app's lookups go to the node's resolver, the only way to resolve
+                // MagicDNS names system-wide. It answers tailnet names itself and hands
+                // everything else to the device's own resolvers (engine/dnsproxy.go).
                 .addDnsServer(TAILSCALE_MAGIC_DNS_IP)
                 .establish()
         } catch (e: Exception) {

@@ -84,6 +84,7 @@ class TailnetController(
     private val configRepo: ConfigRepository,
     private val scratchDir: File,
     private val destroyVaultKey: () -> Unit,
+    private val dnsServers: () -> List<String> = { emptyList() },
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
@@ -144,7 +145,7 @@ class TailnetController(
     }
 
     private val engine: Engine by lazy {
-        Engine(EngineSecretStore(nodeVault), listener).also { it.setNetworkSource(AndroidNetworkSource()) }
+        Engine(EngineSecretStore(nodeVault), listener).also { it.setNetworkSource(AndroidNetworkSource(dnsServers)) }
     }
 
     private fun hasNode() = !nodeVault.isEmpty()

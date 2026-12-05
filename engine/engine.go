@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -226,6 +227,14 @@ func (e *Engine) start(cfg *Config, tunDevice tun.Device) error {
 		_ = wipeScratchDir(cfg.Dir)
 		e.emit(StateError, err.Error())
 		return err
+	}
+
+	if at, ok := tunDevice.(*androidTUN); ok {
+		if mgr := srv.Sys().DNSManager.Get(); mgr != nil {
+			at.setDNSQuerier(func(ctx context.Context, q []byte, from netip.AddrPort) ([]byte, error) {
+				return mgr.Query(ctx, q, "udp", from)
+			})
+		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
