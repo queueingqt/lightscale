@@ -1,10 +1,15 @@
 package com.lightscale.app
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.viewModelScope
 import com.lightscale.app.data.ConfigRepository
 import com.lightscale.app.data.Phase
@@ -41,11 +46,18 @@ class HomeViewModel(
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
+    private val _signInError = MutableStateFlow<String?>(null)
+    val signInError: StateFlow<String?> = _signInError.asStateFlow()
+
     private var poll: Job? = null
 
     override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
-        // A device that has signed in before reconnects whenever the tool opens.
-        viewModelScope.launch { controller.resumeIfNeeded() }
+        // A device that has signed in before reconnects whenever the tool opens; one that
+        // has not asks for a sign-in address straight away, which the home screen shows.
+        viewModelScope.launch {
+            controller.resumeIfNeeded()
+            beginSignInIfNeeded()
+        }
         poll?.cancel()
         poll = viewModelScope.launch {
             while (true) {
@@ -57,6 +69,18 @@ class HomeViewModel(
 
     override fun onScreenHide(screen: SimpleLightScreen<Unit>) {
         poll?.cancel()
+    }
+
+    /** Asks for a sign-in address when there is no node to bring back and none is under way. */
+    fun beginSignInIfNeeded() {
+        val now = controller.ui.value
+        if (!now.hasNode && now.phase == Phase.SignedOut) {
+            viewModelScope.launch { _signInError.value = controller.beginOtherDeviceSignIn() }
+        }
+    }
+
+    fun retrySignIn() {
+        viewModelScope.launch { _signInError.value = controller.beginOtherDeviceSignIn() }
     }
 
     fun retry() {
@@ -94,54 +118,51 @@ class HomeScreen(activity: SealedLightActivity) : LightScreen<Unit, HomeViewMode
         val notice by viewModel.notice.collectAsState()
         val config by viewModel.config.collectAsState()
 
+        val signInError by viewModel.signInError.collectAsState()
+        val signingIn = ui.phase == Phase.SignedOut || ui.phase == Phase.NeedsLogin ||
+            (ui.phase == Phase.Error && !ui.hasNode)
+
         // Root screen: no back button.
         TailscaleScaffold(
             topBar = { LightTopBar(center = LightTopBarCenter.Text("LightScale")) },
         ) {
-            LightScrollView(modifier = Modifier.fillMaxWidth()) {
-                notice?.let { InfoText(it) }
-                when (ui.phase) {
-                    Phase.SignedOut -> {
-                        if (ui.detail.isNotEmpty()) InfoText(ui.detail)
-                        InfoText("Join your Tailscale network so this phone can reach your own servers.")
-                        SignInRows()
-                    }
-                    Phase.Stopped -> {
-                        InfoText("Not connected.")
-                        MenuRow("Connect", "So every app on this phone can reach the network") {
-                            activity.requestVpnConnect()
+            if (signingIn) {
+                // A plain column, not LightScrollView: that reserves a gutter for its scrollbar,
+                // which pushes centred text left of the screen's centre. It scrolls if it must.
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    notice?.let { InfoText(it, align = TextAlign.Center) }
+                    val problem = signInError
+                        ?: ui.detail.takeIf { ui.phase != Phase.NeedsLogin && it.isNotEmpty() }
+                    SignInPanel(address = ui.authUrl, problem = problem)
+                    if (ui.phase == Phase.Error) MenuRow("Try again") { viewModel.retrySignIn() }
+                    MenuRow("Advanced") { navigateTo(::AdvancedScreen) }
+                }
+            } else {
+                LightScrollView(modifier = Modifier.fillMaxWidth()) {
+                    VpnToggleRow(ui)
+                    notice?.let { InfoText(it) }
+                    when (ui.phase) {
+                        Phase.Stopped -> {
+                            ConnectOnStartupRow(config.autoConnectOnBoot)
+                            SignOutRow()
                         }
-                        SignOutRow()
+                        Phase.Starting, Phase.Connecting -> {
+                            if (ui.hasNode) SignOutRow()
+                        }
+                        Phase.NeedsApproval -> {
+                            InfoText("Waiting for approval. An administrator has to approve this device in the admin console.")
+                            SignOutRow()
+                        }
+                        Phase.Connected -> ConnectedRows(snapshot, ui.isVpn, config.autoConnectOnBoot)
+                        Phase.Error -> ErrorRows(ui)
+                        Phase.SignedOut, Phase.NeedsLogin -> Unit // shown above
                     }
-                    Phase.Starting, Phase.Connecting -> {
-                        InfoText("Connecting...")
-                        if (ui.hasNode) SignOutRow()
-                    }
-                    Phase.NeedsLogin -> {
-                        InfoText(
-                            if (ui.hasNode) "Your sign-in has expired." else "Sign in to continue.",
-                        )
-                        SignInRows()
-                        if (ui.hasNode) SignOutRow()
-                    }
-                    Phase.NeedsApproval -> {
-                        InfoText("Waiting for approval. An administrator has to approve this device in the admin console.")
-                        SignOutRow()
-                    }
-                    Phase.Connected -> ConnectedRows(snapshot, ui.isVpn, config.autoConnectOnBoot)
-                    Phase.Error -> ErrorRows(ui)
                 }
             }
         }
-    }
-
-    @Composable
-    private fun SignInRows() {
-        MenuRow("Sign in with a key", "Type or scan an auth key") { navigateTo(::AuthKeyScreen) }
-        MenuRow("Sign in from another device", "Finish on a phone or computer you already use") {
-            navigateTo(::OtherDeviceScreen)
-        }
-        MenuRow("Advanced", "Device name and control server") { navigateTo(::AdvancedScreen) }
     }
 
     @Composable
@@ -154,32 +175,47 @@ class HomeScreen(activity: SealedLightActivity) : LightScreen<Unit, HomeViewMode
             if (snapshot.tailnet.isNotEmpty()) ValueRow("Network", snapshot.tailnet)
             ValueRow("Devices", "${snapshot.peersOnline} of ${snapshot.peers} online")
         }
-        ValueRow("Reach", if (isVpn) "Every app on this phone" else "Only this app")
-        if (isVpn) {
-            MenuRow("Disconnect") { activity.disconnectVpn() }
-            MenuRow("Connect on startup", if (autoConnectOnBoot) "On" else "Off") {
-                viewModel.toggleAutoConnectOnBoot()
-            }
-        } else {
-            MenuRow("Connect", "So every app on this phone can reach the network") {
-                activity.requestVpnConnect()
-            }
-        }
+        ConnectOnStartupRow(autoConnectOnBoot)
         MenuRow("Devices") { navigateTo(::DevicesScreen) }
         MenuRow("Forwards") { navigateTo(::ForwardsScreen) }
         MenuRow("Test connection") { navigateTo(::TestScreen) }
         SignOutRow()
     }
 
+    /**
+     * The on/off switch for connecting every app on the phone to the network, at the top of the
+     * page under the bar. Shown once the phone has signed in. While the node is coming up it
+     * cannot be pressed, so a second press cannot race the first.
+     */
+    @Composable
+    private fun VpnToggleRow(ui: TailnetUi) {
+        val on = ui.phase == Phase.Connected && ui.isVpn
+        when (ui.phase) {
+            Phase.Stopped, Phase.Connected -> ToggleRow(
+                on = on,
+                label = if (on) "On" else "Off",
+                onClick = { if (on) activity.disconnectVpn() else activity.requestVpnConnect() },
+            )
+            Phase.Starting, Phase.Connecting -> ToggleRow(
+                on = false,
+                label = "Connecting...",
+                onClick = null,
+            )
+            else -> Unit
+        }
+    }
+
+    /** Whether the VPN comes up by itself when the phone starts. Shown whether or not it is on now. */
+    @Composable
+    private fun ConnectOnStartupRow(on: Boolean) {
+        ToggleRow(on = on, label = "Connect on startup", onClick = { viewModel.toggleAutoConnectOnBoot() })
+    }
+
     @Composable
     private fun ErrorRows(ui: TailnetUi) {
         InfoText(ui.detail.ifEmpty { "Something went wrong." })
-        if (ui.hasNode) {
-            MenuRow("Try again") { viewModel.retry() }
-            SignOutRow()
-        } else {
-            SignInRows()
-        }
+        MenuRow("Try again") { viewModel.retry() }
+        SignOutRow()
     }
 
     @Composable

@@ -68,16 +68,15 @@ data class ForwardStatus(val listeningPort: Int? = null, val error: String? = nu
  * Owns the tailnet node for the life of the process.
  *
  * Screens come and go and each gets a fresh view model, so everything that has to
- * outlive a screen lives here. Nothing sensitive is kept beyond the call that
- * needs it: an auth key is handed to the engine and dropped, and everything the
- * node persists goes through [nodeVault], which is encrypted.
+ * outlive a screen lives here. Everything the node persists goes through [nodeVault], which
+ * is encrypted.
  *
- * Two ways to bring the node up: [signInWithKey]/[beginOtherDeviceSignIn]/[resumeIfNeeded]/
- * [retry] start it in userspace-only mode (Engine.start) — enough to sign in and look around
- * from this app's own UI, needing no VPN permission. [startVpn] instead hands the engine a tun
+ * Two ways to bring the node up: [beginOtherDeviceSignIn]/[resumeIfNeeded]/[retry] start it
+ * in userspace-only mode (Engine.start) — enough to sign in and look around from this app's
+ * own UI, needing no VPN permission. [startVpn] instead hands the engine a tun
  * TailscaleVpnService has already established (Engine.startVPN), so every app on the device
- * reaches the tailnet — see MusicApi... no, see TailscaleVpnService for where that fd comes
- * from. Both share [stopLocked]: the engine does not care which mode it was in.
+ * reaches the tailnet — see TailscaleVpnService for where that fd comes from. Both share
+ * [stopLocked]: the engine does not care which mode it was in.
  */
 class TailnetController(
     private val nodeVault: SecureStore,
@@ -98,12 +97,6 @@ class TailnetController(
 
     @Volatile
     private var runningAsVpn = false
-
-    // True from the start of a first sign-in with a key until it connects. A key the
-    // network rejects is reported after the engine has already started, so this is
-    // what lets that failure be cleaned up like any other failed first sign-in.
-    @Volatile
-    private var freshKeyAttempt = false
 
     // Only read or written with [mutex] held.
     private var pendingFresh = false
@@ -133,10 +126,6 @@ class TailnetController(
                 }
                 TailnetUi(phase, if (phase == Phase.Error) detail else "", pending, hasNode(), runningAsVpn)
             }
-            when (state) {
-                Tsengine.StateConnected -> freshKeyAttempt = false
-                Tsengine.StateError -> if (freshKeyAttempt) abandonFreshKeySignIn(detail)
-            }
         }
 
         override fun onAuthURL(url: String) {
@@ -155,46 +144,12 @@ class TailnetController(
     // --- Signing in ------------------------------------------------------------
 
     /**
-     * Signs in with an auth key, entered or scanned in the app. Returns a message
-     * if the key was rejected before anything started; problems the network reports
-     * afterwards arrive through [ui]. Userspace-only — see the class doc.
-     */
-    suspend fun signInWithKey(key: String): String? {
-        Validation.authKey(key)?.let { return it }
-        return mutex.withLock {
-            pendingFresh = !hasNode()
-            freshKeyAttempt = pendingFresh
-            val problem = startLocked(key.trim())
-            if (problem != null) freshKeyAttempt = false
-            problem
-        }
-    }
-
-    /**
-     * Undoes a first sign-in whose key the network rejected: stops the engine and
-     * erases the node state it had already begun to write, so the user is back at the
-     * sign-in choices with the reason shown and nothing left on the phone.
-     */
-    private fun abandonFreshKeySignIn(reason: String) {
-        scope.launch {
-            mutex.withLock {
-                // Rejections repeat; only the first one has anything left to undo.
-                if (!freshKeyAttempt) return@withLock
-                freshKeyAttempt = false
-                stopLocked()
-                nodeVault.clear()
-                _ui.value = TailnetUi(Phase.Error, reason.ifEmpty { "Sign-in failed." }, null, hasNode = false)
-            }
-        }
-    }
-
-    /**
      * Starts a sign-in that is completed on another device. The address to use
      * arrives through [ui] as [TailnetUi.authUrl]. Userspace-only — see the class doc.
      */
     suspend fun beginOtherDeviceSignIn(): String? = mutex.withLock {
         pendingFresh = !hasNode()
-        startLocked(null)
+        startLocked()
     }
 
     /** Abandons a sign-in that has not completed, leaving nothing behind. */
@@ -209,24 +164,24 @@ class TailnetController(
     suspend fun resumeIfNeeded() = mutex.withLock {
         if (!running && hasNode()) {
             pendingFresh = false
-            startLocked(null)
+            startLocked()
         }
     }
 
     /** Restarts the node from its stored state, for recovering from an error. Userspace-only. */
     suspend fun retry(): String? = mutex.withLock {
         pendingFresh = !hasNode()
-        startLocked(null)
+        startLocked()
     }
 
-    private suspend fun startLocked(authKey: String?): String? = withContext(Dispatchers.IO) {
+    private suspend fun startLocked(): String? = withContext(Dispatchers.IO) {
         if (running) runCatching { engine.stop() }
         running = false
         runningAsVpn = false
         applied.clear()
         _forwards.value = emptyMap()
 
-        val config = baseConfig(authKey)
+        val config = baseConfig()
         try {
             engine.start(config)
             running = true
@@ -262,7 +217,7 @@ class TailnetController(
             applied.clear()
             _forwards.value = emptyMap()
 
-            val config = baseConfig(authKey = null)
+            val config = baseConfig()
             try {
                 engine.startVPN(config, tunFd.toLong(), mtu.toLong())
                 running = true
@@ -280,18 +235,16 @@ class TailnetController(
      *  before deciding it needs to (re)establish one, e.g. after the process was restarted. */
     fun isRunningAsVpn(): Boolean = runningAsVpn
 
-    private fun baseConfig(authKey: String?): Config {
+    private fun baseConfig(): Config {
         val settings = configRepo.config.value
         return Config().apply {
             setDir(scratchDir.absolutePath)
             setHostname(settings.hostname)
             setControlURL(settings.controlUrl)
-            setAuthKey(authKey.orEmpty())
         }
     }
 
     private suspend fun stopLocked() = withContext(Dispatchers.IO) {
-        freshKeyAttempt = false
         if (running) runCatching { engine.stop() }
         running = false
         runningAsVpn = false
@@ -316,8 +269,7 @@ class TailnetController(
                 running -> runCatching { engine.logout() }.isFailure
                 else -> hasNode()
             }
-            freshKeyAttempt = false
-            if (running) runCatching { engine.stop() }
+                if (running) runCatching { engine.stop() }
             running = false
             runningAsVpn = false
             applied.clear()
