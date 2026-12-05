@@ -62,7 +62,7 @@ dependencies {
     // (../../src's own HomeScreen.kt etc., copied in unchanged) is built against this. It
     // exposes compose-bom/ui/foundation/material3/runtime and light-keyboard as `api`, so
     // none of those need declaring again here.
-    implementation("com.thelightphone:sdk-ui:0.1.2")
+    implementation("com.thelightphone:sdk-ui:0.4.2")
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.compose.activity)

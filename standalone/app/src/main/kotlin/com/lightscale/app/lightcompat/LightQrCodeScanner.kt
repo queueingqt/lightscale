@@ -5,7 +5,7 @@ package com.lightscale.app.lightcompat
 // through Light's own remote-service permission broker (LightServiceMethod.GetPermission),
 // tied to the tool-hosting model this app does not use. This app already declares CAMERA in
 // its own AndroidManifest.xml and can ask for it the ordinary Android way. The actual scanning
-// UI underneath (com.thelightphone.sdk.ui.LightQrCodeScanner) is used entirely unchanged.
+// UI underneath (com.thelightphone.sdk.ui.LightCodeScanner) is used entirely unchanged.
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -19,7 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import com.thelightphone.sdk.ui.LightQrCodeScanner as RealLightQrCodeScanner
+import com.thelightphone.sdk.ui.LightBarcodeFormats
+import com.thelightphone.sdk.ui.LightCodeScanner
 
 @Composable
 fun LightQrCodeScanner(
@@ -36,12 +37,15 @@ fun LightQrCodeScanner(
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
 
-    RealLightQrCodeScanner(
-        title = title,
-        onScanned = onScanned,
+    LightCodeScanner(
         onBack = onBack,
         modifier = modifier,
+        title = title,
         checkCameraPermission = { Result.success(granted) },
         launchCameraPermissionRequest = { launcher.launch(Manifest.permission.CAMERA) },
+        formats = LightBarcodeFormats.QR_ONLY,
+        onScannedBarcode = { scanned ->
+            if (scanned.format == LightBarcodeFormats.QR) onScanned(scanned.value)
+        },
     )
 }

@@ -18,13 +18,15 @@ class TextEditScreenViewModel(initialValue: String) : LightViewModel<String>() {
 /**
  * Full-screen text entry using the Light keyboard. Submitting returns the text as
  * this screen's result; the back button returns nothing, so a caller's result
- * callback only runs for a real submission.
+ * callback only runs for a real submission. [password] shows the text as dots (for secrets
+ * such as auth keys) and keeps it on one line, never capitalised.
  */
 class TextEditScreen(
     activity: SealedLightActivity,
     private val title: String,
     private val initialValue: String,
     private val singleLine: Boolean = true,
+    private val password: Boolean = false,
 ) : LightScreen<String, TextEditScreenViewModel>(activity) {
 
     override val viewModelClass = TextEditScreenViewModel::class.java
@@ -40,6 +42,7 @@ class TextEditScreen(
                 onBack = { goBack() },
                 keyboardOptionsFlow = viewModel.keyboardOptions,
                 singleLine = singleLine,
+                password = password,
             )
         }
     }

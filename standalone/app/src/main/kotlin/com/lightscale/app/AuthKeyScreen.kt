@@ -61,7 +61,7 @@ class AuthKeyScreen(activity: SealedLightActivity) : LightScreen<Unit, AuthKeyVi
                 )
                 error?.let { InfoText(it) }
                 MenuRow("Type the key") {
-                    navigateTo({ a -> MaskedTextEditScreen(a, "Auth key", "") }) { key ->
+                    navigateTo({ a -> TextEditScreen(a, "Auth key", "", password = true) }) { key ->
                         viewModel.submit(key) { goBack() }
                     }
                 }
